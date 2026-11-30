@@ -5,7 +5,7 @@
   "client": "Villa Mantova",
   "environment": "development",
   "tracking": {
-    "gtm_id": "",
+    "gtm_id": "GTM-MBQS5LXN",
     "enabled": true
   },
   "whatsapp": {

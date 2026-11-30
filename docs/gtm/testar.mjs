@@ -101,11 +101,12 @@ async function formulario(url, formId, rotulo) {
   const { ctx, page, hooks, av } = await abrir(`${url}?utm_source=google&utm_campaign=teste-gtm&gclid=TESTE`);
   const f = `form[data-form-id="${formId}"]`;
   const tem = async (n) => (await page.locator(`${f} [name="${n}"]`).count()) > 0;
-  if (await tem('empresa')) await page.fill(`${f} [name="empresa"]`, 'Agro Teste');
   await page.fill(`${f} [name="nome"]`, ' Ana  Maria Souza ');
   await page.fill(`${f} [name="telefone"]`, '(17) 99754-6177');
   await page.fill(`${f} [name="email"]`, 'Ana.Souza@Teste.com');
   if (await tem('tipo_evento')) await page.selectOption(`${f} [name="tipo_evento"]`, 'Corporativo');
+  // Empresa depois do tipo de evento: em alguns sites ela só aparece para tipos corporativos
+  if (await tem('empresa') && await page.locator(`${f} [name="empresa"]`).isVisible()) await page.fill(`${f} [name="empresa"]`, 'Agro Teste');
   if (await tem('data_evento')) await page.$eval(`${f} [name="data_evento"]`, (el) => { el.value = '20/12/2026'; });
   if (await tem('convidados')) await page.fill(`${f} [name="convidados"]`, '150');
   for (const s of await page.$$(`${f} select[required]`)) if (!(await s.inputValue())) await s.selectOption({ index: 1 });
@@ -168,10 +169,14 @@ try {
   check(a?.vars['event_id_server'] === hooks[0]?.event_id, 'event_id igual no GTM e no n8n');
   check(hooks[0]?.fbp === 'fb.1.1700000000000.123456789' && !!hooks[0]?.external_id, 'payload do popup com fbp e external_id');
   check(hooks[0]?.utm_source === 'meta', 'payload do popup com utm_source em campo separado');
-  check(hooks[0]?.Fonte === `Landing page/${comWa.rota.replace(/\//g, '') || 'home'}`, `Fonte do popup só com o rótulo (${hooks[0]?.Fonte})`);
-  await page.click('.wa-cta');
-  const cc = av.filter((x) => x.event === 'whatsapp_click').at(-1);
-  check(cc?.push.click_type === 'continuar_conversa' && cc.tags.join() === '03 | GA4 | whatsapp_click', `"Continuar no WhatsApp" → só GA4 (${cc?.tags.join(' | ')})`);
+  // rótulo = 1º trecho do caminho (mesma regra do getPageSource em lead-payload.ts)
+  check(hooks[0]?.Fonte === `Landing page/${comWa.rota.split('/').filter(Boolean)[0] || 'home'}`, `Fonte do popup só com o rótulo (${hooks[0]?.Fonte})`);
+  // "Continuar no WhatsApp" só existe em sites com redirecionamento para o wa.me
+  if (await page.locator('.wa-cta').count()) {
+    await page.click('.wa-cta');
+    const cc = av.filter((x) => x.event === 'whatsapp_click').at(-1);
+    check(cc?.push.click_type === 'continuar_conversa' && cc.tags.join() === '03 | GA4 | whatsapp_click', `"Continuar no WhatsApp" → só GA4 (${cc?.tags.join(' | ')})`);
+  } else console.log('  · sem botão "Continuar no WhatsApp" (site sem redirecionamento): etapa pulada');
   await ctx.close();
 } catch (e) { if (e !== 'fim') throw e; } finally {
   await browser.close();
